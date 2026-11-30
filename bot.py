@@ -1,5 +1,5 @@
 from google import genai
-from google.genai import types
+from google.genai import types, errors
 import os
 import sys
 from dotenv import load_dotenv
@@ -30,8 +30,22 @@ async def start(message:Message):
 @dp.message(F.text)
 async def text_return(message:Message):
     try:
-        response = await client.aio.models.generate_content(model= "gemini-3.5-flash", contents= message.text, config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT))
+        response = await asyncio.wait_for(
+            client.aio.models.generate_content(model= "gemini-3.5-flash", contents= message.text, config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT)),
+            timeout=30
+        )
+        if not response.text:
+            await message.answer("Пустой ответ")
+            return
         await message.answer(response.text[:4000])
+    except asyncio.TimeoutError:
+        await message.answer("ИИ отвечает слишком долго, попробуйте ещё раз")
+    except errors.APIError as e:
+        print(f"Ошибка API {e.code}: {e}")
+        if e.code == 429:
+            await message.answer("Лимит исчерпан, подождите минуту")
+        else:
+            await message.answer("Произошли неполадки, вернитесь позже")    
     except Exception as e:
         print(f"Не удалось вывести: {e}")
         await message.answer("ИИ сейчас занят")
